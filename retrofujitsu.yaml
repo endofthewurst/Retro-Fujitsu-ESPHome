@@ -32,7 +32,7 @@ esphome:
   friendly_name: "Aircon"
   project:
     name: "james.retro-fujitsu"
-    version: "4A.13-rc1"
+    version: "4A.14-exp1"
   on_boot:
     priority: 600
     then:
@@ -313,6 +313,11 @@ select:
       - "Held: nibble = 0x0"
       - "Held: OR 0x4"
       - "Held: OR 0x1"
+      # 4 Dec 2026 (4A.14-exp1) -- same, with writeBit=1. Single pulses only.
+      - "Write x1: bit7"
+      - "Write x3: bit7"
+      - "Write x1: nibble unchanged"
+      - "Write x1: nibble = 0x0"
     set_action:
       - lambda: 'id(fujitsu_hp)->set_thermo_experiment(x);'
 

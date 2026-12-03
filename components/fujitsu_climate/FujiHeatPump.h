@@ -192,6 +192,10 @@ class FujiHeatPump {
   volatile uint8_t thermoExpValue = 0;
   volatile uint8_t thermoExpPulse = 0;
   volatile bool thermoExpFinished = false;
+  // 4 Dec 2026 (4A.14-exp1) -- also set writeBit=1 on the experiment's replies. Every Oct
+  // thermo test had writeBit=0; real controller commands carry writeBit=1. Goal: find a
+  // reply that turns the Thermo Sensor icon ON (room sensor) -- bit 7 alone only clears it.
+  volatile bool thermoExpWrite = false;
 
   FujiFrame decodeFrame();
   void encodeFrame(FujiFrame ff);
@@ -266,8 +270,9 @@ class FujiHeatPump {
   bool getToUsThermoBit() { return (lastToUsFrame[5] & 0x80) != 0; }
   void setThermoWriteTest(bool v) { thermoWriteTest = v; }
   bool getThermoWriteTest() { return thermoWriteTest; }
-  void setThermoExperiment(uint8_t mode, uint8_t value, uint8_t pulse) {
+  void setThermoExperiment(uint8_t mode, uint8_t value, uint8_t pulse, bool write = false) {
     thermoExpMode = 0;
+    thermoExpWrite = write;
     thermoExpFinished = false;
     thermoExpValue = value;
     thermoExpPulse = pulse;

@@ -314,6 +314,9 @@ bool FujiHeatPump::waitForFrame() {
           } else {
             ff.updateMagic = v;
           }
+          if (thermoExpWrite) {
+            ff.writeBit = 1;
+          }
           uint8_t pulse = thermoExpPulse;
           if (pulse > 0) {
             pulse = pulse - 1;

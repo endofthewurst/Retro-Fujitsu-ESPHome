@@ -711,8 +711,14 @@ void FujitsuClimate::set_thermo_experiment(const std::string &option) {
   else if (option == "Held: nibble = 0x0") { mode = 2; value = 0x00; }
   else if (option == "Held: OR 0x4") { mode = 1; value = 0x04; }
   else if (option == "Held: OR 0x1") { mode = 1; value = 0x01; }
-  this->heat_pump.setThermoExperiment(mode, value, pulse);
-  ESP_LOGW(TAG, "Thermo experiment: '%s' (mode=%u value=0x%X pulse=%u)", option.c_str(), mode, value, pulse);
+  // 4 Dec 2026 (4A.14-exp1) -- writeBit=1 variants, all single short pulses.
+  bool write = false;
+  if (option == "Write x1: bit7") { mode = 1; value = 0x08; pulse = 1; write = true; }
+  else if (option == "Write x3: bit7") { mode = 1; value = 0x08; pulse = 3; write = true; }
+  else if (option == "Write x1: nibble unchanged") { mode = 1; value = 0x00; pulse = 1; write = true; }
+  else if (option == "Write x1: nibble = 0x0") { mode = 2; value = 0x00; pulse = 1; write = true; }
+  this->heat_pump.setThermoExperiment(mode, value, pulse, write);
+  ESP_LOGW(TAG, "Thermo experiment: '%s' (mode=%u value=0x%X pulse=%u write=%d)", option.c_str(), mode, value, pulse, write);
 }
 
 void FujitsuClimate::control(const climate::ClimateCall &call) {
