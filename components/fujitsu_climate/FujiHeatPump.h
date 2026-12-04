@@ -175,27 +175,14 @@ class FujiHeatPump {
   bool otherSeen = false;
   int64_t rxDoneUs = 0;  // esp_timer time when the last incoming frame finished being read
 
-  // 4 Oct 2026 (4A.9) -- EXPERIMENTAL, default off. When set, STATUS replies to the
-  // unit also carry updateMagic bit 3 (= byte 5 bit 7 on the wire) to test whether the
-  // Thermo Sensor bit is writable from the secondary controller. Written from the
-  // main/API thread, read from the bus task -- a plain volatile bool is enough.
-  volatile bool thermoWriteTest = false;
-
-  // 17 Oct 2026 (4A.11) -- EXPERIMENTAL Thermo Sensor write experiments (default off, never
-  // restored). The 4A.10 live test showed thermoWriteTest (|= 0x08 on updateMagic) turns the
-  // icon OFF (one-shot, ~1.3 s) but cannot turn it ON. These probe other values of the
-  // updateMagic nibble in our STATUS replies. mode: 0 = off, 1 = OR value into updateMagic,
-  // 2 = REPLACE updateMagic with value. pulse: 0 = held, N = apply to the next N STATUS
-  // replies then stop (thermoExpFinished is set so the HA select can reset itself).
-  // Written from the main thread (mode LAST), read from the bus task.
-  volatile uint8_t thermoExpMode = 0;
-  volatile uint8_t thermoExpValue = 0;
-  volatile uint8_t thermoExpPulse = 0;
-  volatile bool thermoExpFinished = false;
-  // 4 Dec 2026 (4A.14-exp1) -- also set writeBit=1 on the experiment's replies. Every Oct
-  // thermo test had writeBit=0; real controller commands carry writeBit=1. Goal: find a
-  // reply that turns the Thermo Sensor icon ON (room sensor) -- bit 7 alone only clears it.
-  volatile bool thermoExpWrite = false;
+  // 4A.14 -- "Use Air Handler Sensor". When > 0, the next N STATUS replies carry
+  // updateMagic bit 3 (= byte 5 bit 7 on the wire), which makes the wired controller drop
+  // its Thermo Sensor icon, i.e. the unit switches to the air handler's thermistor. One
+  // reply is enough (live-tested 17 Oct + 4 Dec 2026); 2 are sent for margin, and sending
+  // it while the icon is already off is harmless. There is NO reply that turns the icon
+  // back on -- only the wired controller's own button can (see GitHub issue #6).
+  // Written from the main/API thread, read and decremented by the bus task.
+  volatile uint8_t airHandlerSensorPulse = 0;
 
   FujiFrame decodeFrame();
   void encodeFrame(FujiFrame ff);
@@ -268,21 +255,7 @@ class FujiHeatPump {
   // on the wired controller (controller's own sensor in use) -- validated by one
   // passive button test on 3 Oct 2026 (two presses, two transitions, right direction).
   bool getToUsThermoBit() { return (lastToUsFrame[5] & 0x80) != 0; }
-  void setThermoWriteTest(bool v) { thermoWriteTest = v; }
-  bool getThermoWriteTest() { return thermoWriteTest; }
-  void setThermoExperiment(uint8_t mode, uint8_t value, uint8_t pulse, bool write = false) {
-    thermoExpMode = 0;
-    thermoExpWrite = write;
-    thermoExpFinished = false;
-    thermoExpValue = value;
-    thermoExpPulse = pulse;
-    thermoExpMode = mode;
-  }
-  bool takeThermoExpFinished() {
-    bool f = thermoExpFinished;
-    thermoExpFinished = false;
-    return f;
-  }
+  void requestAirHandlerSensor() { airHandlerSensorPulse = 2; }
 
   FujiFrame *getCurrentState();
   FujiFrame *getUpdateState();

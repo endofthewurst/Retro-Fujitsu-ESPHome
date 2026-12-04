@@ -488,13 +488,13 @@ void FujitsuClimate::update_sync_status_(const FujiFrame &local) {
     this->out_of_sync_since_str_.clear();
     ESP_LOGI(TAG, "Back in sync");
     if (this->out_of_sync_since_text_sensor_ != nullptr) {
-      this->out_of_sync_since_text_sensor_->publish_state("");
+      this->out_of_sync_since_text_sensor_->publish_state("None");
     }
   } else if (first_run && !this->currently_out_of_sync_ && this->out_of_sync_since_text_sensor_ != nullptr) {
     // Nothing to report on the very first comparison (seeded in sync) -- still give
     // the entity a real, empty state rather than leaving it at ESPHome's default
     // "unknown" indefinitely.
-    this->out_of_sync_since_text_sensor_->publish_state("");
+    this->out_of_sync_since_text_sensor_->publish_state("None");
   }
 
   if (first_run || in_sync != this->last_in_sync_) {
@@ -507,7 +507,8 @@ void FujitsuClimate::update_sync_status_(const FujiFrame &local) {
   if (first_run || mismatch != this->last_sync_mismatch_) {
     this->last_sync_mismatch_ = mismatch;
     if (this->sync_mismatch_text_sensor_ != nullptr) {
-      this->sync_mismatch_text_sensor_->publish_state(mismatch);
+      // 4A.14: "None" instead of an empty string, so the web page doesn't look broken.
+      this->sync_mismatch_text_sensor_->publish_state(mismatch.empty() ? std::string("None") : mismatch);
     }
   }
 }
@@ -561,7 +562,7 @@ void FujitsuClimate::update_attribution_(const FujiFrame &local) {
       this->last_change_source_text_sensor_->publish_state("Boot");
     }
     if (this->last_change_detail_text_sensor_ != nullptr) {
-      this->last_change_detail_text_sensor_->publish_state("");
+      this->last_change_detail_text_sensor_->publish_state("None");
     }
     return;
   }
@@ -656,9 +657,13 @@ void FujitsuClimate::set_control_enabled(bool enabled) {
                                               : "disabled -- back to read-only monitoring");
 }
 
-void FujitsuClimate::set_thermo_write_test(bool enabled) {
-  this->heat_pump.setThermoWriteTest(enabled);
-  ESP_LOGW(TAG, "Thermo Sensor WRITE TEST %s", enabled ? "ENABLED -- replies now set byte 5 bit 7" : "disabled");
+void FujitsuClimate::request_air_handler_sensor() {
+  if (!this->control_enabled_) {
+    ESP_LOGW(TAG, "Use Air Handler Sensor ignored -- flip \"Aircon Control Enabled\" to arm live control");
+    return;
+  }
+  this->heat_pump.requestAirHandlerSensor();
+  ESP_LOGI(TAG, "Use Air Handler Sensor requested -- next STATUS replies set byte 5 bit 7");
 }
 
 climate::ClimateTraits FujitsuClimate::traits() {
@@ -699,26 +704,6 @@ climate::ClimateTraits FujitsuClimate::traits() {
   traits.set_visual_temperature_step(1.0f);
 
   return traits;
-}
-
-// 17 Oct 2026 (4A.11) -- map the HA select's option text to an experiment. One variable at a
-// time by construction (a select can only hold one option). Unknown text = off.
-void FujitsuClimate::set_thermo_experiment(const std::string &option) {
-  uint8_t mode = 0, value = 0, pulse = 0;
-  if (option == "Pulse x1 (OR 0x8)") { mode = 1; value = 0x08; pulse = 1; }
-  else if (option == "Pulse x5 (OR 0x8)") { mode = 1; value = 0x08; pulse = 5; }
-  else if (option == "Held: nibble = 0x8") { mode = 2; value = 0x08; }
-  else if (option == "Held: nibble = 0x0") { mode = 2; value = 0x00; }
-  else if (option == "Held: OR 0x4") { mode = 1; value = 0x04; }
-  else if (option == "Held: OR 0x1") { mode = 1; value = 0x01; }
-  // 4 Dec 2026 (4A.14-exp1) -- writeBit=1 variants, all single short pulses.
-  bool write = false;
-  if (option == "Write x1: bit7") { mode = 1; value = 0x08; pulse = 1; write = true; }
-  else if (option == "Write x3: bit7") { mode = 1; value = 0x08; pulse = 3; write = true; }
-  else if (option == "Write x1: nibble unchanged") { mode = 1; value = 0x00; pulse = 1; write = true; }
-  else if (option == "Write x1: nibble = 0x0") { mode = 2; value = 0x00; pulse = 1; write = true; }
-  this->heat_pump.setThermoExperiment(mode, value, pulse, write);
-  ESP_LOGW(TAG, "Thermo experiment: '%s' (mode=%u value=0x%X pulse=%u write=%d)", option.c_str(), mode, value, pulse, write);
 }
 
 void FujitsuClimate::control(const climate::ClimateCall &call) {

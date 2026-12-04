@@ -27,12 +27,19 @@
 # crash, so this is a considered change, not an oversight. Flip it off in HA/the web
 # UI any time you want read-only monitoring (e.g. while testing new firmware).
 
+# 4A.14 -- what the "Control Sensor" entity reads when the wired remote's Thermo Sensor icon
+# is OFF. On a standard install that is the air handler's built-in thermistor. If your
+# install has the optional wired remote sensor fitted in its place (UTD-RS100 at CN8 on the
+# indoor unit board), change this to something like "Remote Sensor".
+substitutions:
+  control_sensor_off_label: "Air Handler"
+
 esphome:
   name: aircon
   friendly_name: "Aircon"
   project:
     name: "james.retro-fujitsu"
-    version: "4A.14-exp1"
+    version: "4A.14-rc1"
   on_boot:
     priority: 600
     then:
@@ -123,6 +130,9 @@ external_components:
 climate:
   - platform: fujitsu_climate
     name: "Fujitsu Heat Pump"
+    web_server:
+      sorting_group_id: grp_controls
+      sorting_weight: 20
     id: fujitsu_hp
     rx_pin: 16
     tx_pin: 17
@@ -184,25 +194,53 @@ light:
 # Web server
 web_server:
   port: 80
-  version: 2
+  # 4A.14: version 3 for grouped sections (Controls / Status / Diagnostic). Each entity
+  # below carries a web_server: block naming its group and its order within it.
+  version: 3
   log: false
+  sorting_groups:
+    - id: grp_controls
+      name: "Controls"
+      sorting_weight: 10
+    - id: grp_status
+      name: "Status"
+      sorting_weight: 20
+    - id: grp_diagnostic
+      name: "Diagnostic"
+      sorting_weight: 30
 
 # Diagnostic sensors
 sensor:
   - platform: wifi_signal
     name: "WiFi Signal"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 30
     id: wifi_signal_sensor
     update_interval: 30s
 
+  # 4A.14: renamed from "Uptime" -- the readable "Uptime" is now a text sensor (below). This
+  # numeric one is kept because HA history of it is the simplest crash/reboot detector.
   - platform: uptime
-    name: "Uptime"
+    name: "Uptime Seconds"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 150
     id: uptime_sensor
+    entity_category: diagnostic
     update_interval: 60s
 
   - platform: template
     name: "Free Heap Memory"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 40
     lambda: return heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-    unit_of_measurement: "bytes"
+    # 4A.14: shown in kB, whole numbers.
+    filters:
+      - multiply: 0.0009765625
+    unit_of_measurement: "kB"
+    accuracy_decimals: 0
     update_interval: 60s
     entity_category: diagnostic
 
@@ -213,9 +251,15 @@ sensor:
     fujitsu_climate_id: fujitsu_hp
     corrected_setpoint:
       name: "Setpoint"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 30
       id: corrected_setpoint
     corrected_room_temp:
       name: "Room Temp"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 20
       entity_category: ""
       id: corrected_room_temp
 
@@ -236,6 +280,9 @@ sensor:
 number:
   - platform: template
     name: "Set Temperature"
+    web_server:
+      sorting_group_id: grp_controls
+      sorting_weight: 30
     id: fujitsu_set_temperature
     icon: "mdi:thermometer"
     entity_category: diagnostic
@@ -262,6 +309,9 @@ number:
 select:
   - platform: template
     name: "Fan Speed"
+    web_server:
+      sorting_group_id: grp_controls
+      sorting_weight: 40
     id: fujitsu_fan_speed
     icon: "mdi:fan"
     update_interval: 5s
@@ -292,48 +342,71 @@ select:
           else if (x == "High") m = climate::CLIMATE_FAN_HIGH;
           id(fujitsu_hp).make_call().set_fan_mode(m).perform();
 
-  # 17 Oct 2026 (4A.11) -- EXPERIMENTAL: which value of the updateMagic nibble in our STATUS
-  # replies can turn the wired controller's Thermo Sensor icon ON (the Write Test switch only
-  # turns it OFF). One option at a time; always starts at Off, never restored. Pulse options
-  # reset themselves to Off when finished. Start with the icon OFF, pick an option, watch
-  # "Thermo Sensor Icon", then set back to Off.
-  - platform: template
-    name: "Thermo Sensor Experiment"
-    id: thermo_experiment
-    icon: "mdi:flask-outline"
-    entity_category: diagnostic
-    optimistic: true
-    restore_value: false
-    initial_option: "Off"
-    options:
-      - "Off"
-      - "Pulse x1 (OR 0x8)"
-      - "Pulse x5 (OR 0x8)"
-      - "Held: nibble = 0x8"
-      - "Held: nibble = 0x0"
-      - "Held: OR 0x4"
-      - "Held: OR 0x1"
-      # 4 Dec 2026 (4A.14-exp1) -- same, with writeBit=1. Single pulses only.
-      - "Write x1: bit7"
-      - "Write x3: bit7"
-      - "Write x1: nibble unchanged"
-      - "Write x1: nibble = 0x0"
-    set_action:
-      - lambda: 'id(fujitsu_hp)->set_thermo_experiment(x);'
 
 # Text sensors
 text_sensor:
   - platform: wifi_info
     ip_address:
       name: "IP Address"
+      web_server:
+        sorting_group_id: grp_diagnostic
+        sorting_weight: 70
       id: ip_address
     ssid:
       name: "WiFi SSID"
+      web_server:
+        sorting_group_id: grp_diagnostic
+        sorting_weight: 80
     mac_address:
       name: "MAC Address"
+      web_server:
+        sorting_group_id: grp_diagnostic
+        sorting_weight: 90
 
   - platform: version
     name: "ESPHome Version"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 100
+
+  # 4A.14 -- this firmware's own version (esphome: project: version above).
+  - platform: template
+    name: "Firmware Version"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 10
+    icon: "mdi:tag-outline"
+    entity_category: diagnostic
+    update_interval: 3600s
+    lambda: |-
+      return std::string(ESPHOME_PROJECT_VERSION);
+
+  # 4A.14 -- readable uptime ("5h 47m"); the numeric "Uptime Seconds" is kept for HA history.
+  - platform: uptime
+    name: "Uptime"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 20
+    entity_category: diagnostic
+    update_interval: 60s
+
+  # 4A.14 -- which thermistor the unit is controlling to, in plain words. Derived from the
+  # Thermo Sensor Icon (byte 5 bit 7 of the frame the wired remote sends us): icon shown =
+  # the wired remote's own sensor; icon off = ${control_sensor_off_label}. "Unknown" until
+  # the first frame arrives, or while the bus is down. Updated by on_state of the Thermo
+  # Sensor Icon and Bus Alive binary sensors below.
+  - platform: template
+    name: "Control Sensor"
+    web_server:
+      sorting_group_id: grp_status
+      sorting_weight: 10
+    id: control_sensor
+    icon: "mdi:thermometer-check"
+    update_interval: never
+    lambda: |-
+      if (!id(bus_alive).has_state() || !id(bus_alive).state || !id(thermo_icon).has_state())
+        return std::string("Unknown");
+      return std::string(id(thermo_icon).state ? "Wired Remote" : "${control_sensor_off_label}");
 
   # Plain-text link to the project repo, visible from both HA and the web UI (see
   # state-of-play.md and hardware-and-protocol.md for the fuller project docs, which
@@ -344,6 +417,9 @@ text_sensor:
   # change, not a firmware one, so it isn't set here.
   - platform: template
     name: "GitHub Repository"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 110
     icon: "mdi:github"
     entity_category: diagnostic
     lambda: |-
@@ -356,6 +432,9 @@ text_sensor:
   # state) have already driven the light to, via LightState::get_effect_name().
   - platform: template
     name: "Status LED Pattern"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 50
     icon: "mdi:led-outline"
     entity_category: diagnostic
     update_interval: 5s
@@ -369,6 +448,9 @@ text_sensor:
     fujitsu_climate_id: fujitsu_hp
     bus_status:
       name: "Bus Status"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 120
       id: bus_status
     # 28 Oct 2026 (4A.12b-rc1) -- renamed from "Swing (unconfirmed)" after a live test against
     # the wired remote's swing icon: HA matches the icon while the unit is running. Known
@@ -376,13 +458,22 @@ text_sensor:
     # Now a primary entity (Sensors group). See docs/session-5C-entity-layout-2026-10-28.md.
     swing:
       name: "Swing Icon"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 50
       id: swing
     # 4 Oct 2026 (4A.9) -- the two raw frame types, kept separate (see FujiHeatPump.h).
     raw_frame_to_us:
       name: "Raw Frame To Us"
+      web_server:
+        sorting_group_id: grp_diagnostic
+        sorting_weight: 130
       id: raw_frame_to_us
     raw_frame_other:
       name: "Raw Frame Other"
+      web_server:
+        sorting_group_id: grp_diagnostic
+        sorting_weight: 140
       id: raw_frame_other
     # 2 Sep 2026 -- requested-vs-actual state sync (plan-to-completion.md). Empty
     # string when in sync; human-readable diff (e.g. "power: requested=on,
@@ -390,24 +481,39 @@ text_sensor:
     # timestamp -- reuses the homeassistant_time already configured below.
     sync_mismatch:
       name: "Sync Mismatch"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 70
       id: sync_mismatch
     out_of_sync_since:
       name: "Out of Sync Since"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 80
       id: out_of_sync_since
       time_id: homeassistant_time
     # 4A.12 -- control-authority attribution (control-authority-attribution.md). Who made
     # the last state change: "HA" | "Human" | "Boot", plus what changed. Not diagnostic.
     last_change_source:
       name: "Last Change Source"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 90
       id: last_change_source
     last_change_detail:
       name: "Last Change Detail"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 100
       id: last_change_detail
 
 # Binary sensors
 binary_sensor:
   - platform: status
     name: "Status"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 60
     id: system_status
 
   # 2 Sep 2026: restructured to a nested schema so a second binary_sensor (In Sync,
@@ -419,9 +525,17 @@ binary_sensor:
     fujitsu_climate_id: fujitsu_hp
     bus_alive:
       name: "Bus Alive"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 110
       id: bus_alive
+      on_state:
+        - component.update: control_sensor
     in_sync:
       name: "In Sync"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 60
       id: aircon_in_sync
     # 4 Oct 2026 (4A.9) -- Thermo Sensor icon, found by a passive button test on 3 Oct
     # (byte 5 bit 7 of the frame addressed to us). On = icon shown on the wired controller.
@@ -429,18 +543,26 @@ binary_sensor:
     # Now a primary entity (Sensors group). Read-only; two-way control is a future task.
     thermo_icon:
       name: "Thermo Sensor Icon"
+      web_server:
+        sorting_group_id: grp_diagnostic
+        sorting_weight: 120
       id: thermo_icon
+      # 4A.14: kept (HA history / automations) but moved to Diagnostic -- "Control Sensor"
+      # is the readable version.
+      entity_category: diagnostic
+      on_state:
+        - component.update: control_sensor
     # 17 Oct 2026 (4A.10) -- Defrost / Oil Recovery active (byte 2 bit 3 of the frame not
     # addressed to us; matched to the wired controller's icon in a live test). Debounced 3 s.
     defrost_active:
       name: "Defrost Active"
+      web_server:
+        sorting_group_id: grp_status
+        sorting_weight: 40
       id: defrost_active
 
 # Switches
 switch:
-  - platform: restart
-    name: "Restart"
-    entity_category: diagnostic
 
   # Kill switch for live control (added Phase 4) -- hardware-and-protocol.md's "ESP32
   # is never the boss" design principle. climate.control() ignores every HA command
@@ -451,6 +573,9 @@ switch:
   # UI) to force the system back to read-only without touching hardware.
   - platform: template
     name: "Aircon Control Enabled"
+    web_server:
+      sorting_group_id: grp_controls
+      sorting_weight: 10
     id: aircon_control_enabled
     icon: "mdi:lock-open-alert-outline"
     optimistic: true
@@ -460,19 +585,6 @@ switch:
     turn_off_action:
       - lambda: 'id(fujitsu_hp)->set_control_enabled(false);'
 
-  # 4 Oct 2026 (4A.9) -- EXPERIMENTAL. Sets byte 5 bit 7 in our replies to test whether
-  # the Thermo Sensor bit is writable from the secondary controller. Never restored on.
-  - platform: template
-    name: "Thermo Sensor Write Test"
-    id: thermo_write_test
-    icon: "mdi:flask-outline"
-    entity_category: diagnostic
-    optimistic: true
-    restore_mode: ALWAYS_OFF
-    turn_on_action:
-      - lambda: 'id(fujitsu_hp)->set_thermo_write_test(true);'
-    turn_off_action:
-      - lambda: 'id(fujitsu_hp)->set_thermo_write_test(false);'
 
   # Economy Mode as a standalone switch -- added 21 Aug 2026. climate.preset already
   # supports CLIMATE_PRESET_ECO (confirmed live-adopted, both directions, same day),
@@ -482,6 +594,9 @@ switch:
   # that exact pattern via make_call() rather than adding new state anywhere.
   - platform: template
     name: "Economy Mode"
+    web_server:
+      sorting_group_id: grp_controls
+      sorting_weight: 50
     id: fujitsu_economy_mode
     icon: "mdi:leaf"
     lambda: |-
@@ -495,19 +610,38 @@ switch:
 
 # Buttons
 button:
+  # 4A.14 -- one-shot: tell the unit to control to the air handler's thermistor (the wired
+  # remote's Thermo Sensor icon goes off within ~2 s). There is no matching "use room
+  # sensor" -- only the wired remote's own Thermo Sensor button can select it (GitHub
+  # issue #6). Respects "Aircon Control Enabled". Replaces the 4A.9 Write Test switch and
+  # the 4A.11/4A.14-exp1 Thermo Sensor Experiment select.
+  - platform: template
+    name: "Use Air Handler Sensor"
+    web_server:
+      sorting_group_id: grp_controls
+      sorting_weight: 60
+    id: use_air_handler_sensor
+    icon: "mdi:hvac"
+    on_press:
+      - lambda: 'id(fujitsu_hp)->request_air_handler_sensor();'
+
+  # 4A.14: a button now, was a switch.
+  - platform: restart
+    name: "Restart"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 160
+    entity_category: diagnostic
+
   - platform: safe_mode
     name: "Safe Mode Boot"
+    web_server:
+      sorting_group_id: grp_diagnostic
+      sorting_weight: 170
     entity_category: diagnostic
 
 # Diagnostic interval
 interval:
-  # 4A.11 -- lets a finished pulse experiment put the Thermo Sensor Experiment select back to Off.
-  - interval: 500ms
-    then:
-      - lambda: |-
-          if (id(fujitsu_hp)->take_thermo_exp_finished()) {
-            id(thermo_experiment)->publish_state("Off");
-          }
   - interval: 300s
     then:
       - logger.log:

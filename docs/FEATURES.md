@@ -19,9 +19,17 @@
   `state-of-play.md`'s "4A" sessions for the live-confirmation history of each field.
 - **Diagnostic sensors** — IP address, WiFi signal strength, uptime, free heap, bus
   status/alive, status LED pattern.
-- **Thermo Sensor Icon** — read-only binary sensor for the wired controller's "own sensor in
-  use" icon (byte 5 bit 7 of the frame addressed to us). Live-confirmed 28 Oct 2026: HA matches
-  the wired display at all times. Two-way control is a future task.
+- **Control Sensor** (fw 4A.14) — which thermistor the unit is controlling to: **Wired Remote**
+  (Thermo Sensor icon shown) or **Air Handler** (icon off; the label is the
+  `control_sensor_off_label` substitution, for installs with the optional remote sensor fitted
+  in its place), or **Unknown** before the first frame / while the bus is down. Derived from the
+  **Thermo Sensor Icon** binary sensor (byte 5 bit 7 of the frame addressed to us,
+  live-confirmed 28 Oct 2026), which is kept in Diagnostic for history and automations.
+- **Use Air Handler Sensor** (fw 4A.14) — one-shot button that switches the unit to the air
+  handler's thermistor (~2 s). There is **no** "use room sensor" command: only the wired
+  remote's own Thermo Sensor button can select the room sensor. See
+  [issue #6](https://github.com/endofthewurst/Retro-Fujitsu-ESPHome/issues/6) for why, and for
+  what this means for RoomMind or other external thermostat control.
 - **Swing Icon** — read-only On/Off for the swing icon (byte 5 bit 2). Matches the wired
   remote's icon while the unit is running; with the unit off/standby the remote hides the icon
   but the entity still reads On (known quirk, tested 28 Oct 2026).
@@ -38,8 +46,10 @@
   wired controller keeps working normally, with no modification to the heat pump or the controller.
 
 ### Experimental / in progress
-- **Two-way control of the Thermo Sensor icon** — future task. The ESP32 can only clear the
-  icon, never set it (`docs/session-5B-defrost-2026-10-17.md`; `PROTOCOL.md` Open Question 3).
+- **Selecting the room sensor from HA** — not possible from a secondary controller (10 reply
+  variants tried, 4A.11 and 4A.14-exp1). Documented as a limitation in
+  [issue #6](https://github.com/endofthewurst/Retro-Fujitsu-ESPHome/issues/6); the only route is
+  pressing the wired remote's button (physically, or with a button pusher/relay).
 - **Defrost / oil recovery detection** — Defrost Active exists but rests on one live cycle;
   whether Oil Recovery sets the same bit is untested. See the Roadmap below.
 - **OTA updates** — works, with one caveat: native ESPHome OTA fails if `logger: level:
@@ -114,12 +124,29 @@ the firmware never uses `config`, so there is no "Configuration" group.
 
 | Group | Entities |
 |---|---|
-| Controls | Fujitsu Heat Pump (climate), Fan Speed, Economy Mode, Aircon Control Enabled |
-| Sensors | Room Temp, Thermo Sensor Icon, Swing Icon, Defrost Active, In Sync, Sync Mismatch, Out of Sync Since, Last Change Source, Last Change Detail |
-| Diagnostic | Bus Alive, Bus Status, Raw Frame To Us / Other, Setpoint, Set Temperature, Thermo Sensor Experiment, Thermo Sensor Write Test, Restart, Safe Mode Boot, Status, Status LED Pattern, ESPHome Version, GitHub Repository, Uptime, Free Heap Memory, WiFi Signal / SSID, IP / MAC Address |
+| Controls | Fujitsu Heat Pump (climate), Fan Speed, Economy Mode, Aircon Control Enabled, Use Air Handler Sensor |
+| Sensors | Control Sensor, Room Temp, Swing Icon, Defrost Active, In Sync, Sync Mismatch, Out of Sync Since, Last Change Source, Last Change Detail |
+| Diagnostic | Firmware Version, Uptime, Uptime Seconds, Thermo Sensor Icon, Bus Alive, Bus Status, Raw Frame To Us / Other, Setpoint, Set Temperature, Restart, Safe Mode Boot, Status, Status LED Pattern, ESPHome Version, GitHub Repository, Free Heap Memory, WiFi Signal / SSID, IP / MAC Address |
 
-The local ESPHome web page stays a flat list: ESPHome's `sorting_groups` need `web_server`
-version 3, and this project uses version 2 (the v3 UI only rendered entities that republished
-after the page loaded).
+Fw 4A.14 changes: Thermo Sensor Experiment and Thermo Sensor Write Test removed (replaced by
+the Use Air Handler Sensor button); Restart is a button instead of a switch; Free Heap Memory is
+in kB; "Uptime" is now readable text ("5h 47m") and the numeric one is "Uptime Seconds"; Sync
+Mismatch / Out of Sync Since / Last Change Detail read "None" instead of an empty string (update
+any automation that tested for `""`).
+
+### Local web page
+
+Since fw 4A.14 the ESP32's own web page (`web_server` version 3) is grouped too:
+
+| Section | Entities, in order |
+|---|---|
+| Controls | Aircon Control Enabled, Fujitsu Heat Pump, Set Temperature, Fan Speed, Economy Mode, Use Air Handler Sensor |
+| Status | Control Sensor, Room Temp, Setpoint, Defrost Active, Swing Icon, In Sync, Sync Mismatch, Out of Sync Since, Last Change Source, Last Change Detail, Bus Alive, Bus Status |
+| Diagnostic | Firmware Version, Uptime, WiFi Signal, Free Heap Memory, Status LED Pattern, Status, IP Address, WiFi SSID, MAC Address, ESPHome Version, GitHub Repository, Thermo Sensor Icon, Raw Frame To Us / Other, Uptime Seconds, Restart, Safe Mode Boot |
+
+Set Temperature stays even though the climate row has a target slider, because Home Assistant
+hides the climate entity's target temperature in Auto mode. The earlier reason for staying on
+version 2 (v3 only showed entities that republished after the page loaded) no longer applies on
+ESPHome 2026.10.1: the board sends every entity's state when the page connects.
 
 ---
