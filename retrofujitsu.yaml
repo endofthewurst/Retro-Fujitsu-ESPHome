@@ -39,7 +39,7 @@ esphome:
   friendly_name: "Aircon"
   project:
     name: "james.retro-fujitsu"
-    version: "4A.14-rc2"
+    version: "4A.14"
   on_boot:
     priority: 600
     then:
