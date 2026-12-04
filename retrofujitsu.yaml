@@ -39,7 +39,7 @@ esphome:
   friendly_name: "Aircon"
   project:
     name: "james.retro-fujitsu"
-    version: "4A.14-rc1"
+    version: "4A.14-rc2"
   on_boot:
     priority: 600
     then:
@@ -206,7 +206,9 @@ web_server:
       name: "Status"
       sorting_weight: 20
     - id: grp_diagnostic
-      name: "Diagnostic"
+      # "Diagnostics", not "Diagnostic": the v3 page has a built-in "Diagnostic" group (from
+      # entity_category) and a clash put it first regardless of sorting_weight.
+      name: "Diagnostics"
       sorting_weight: 30
 
 # Diagnostic sensors
@@ -263,40 +265,9 @@ sensor:
       entity_category: ""
       id: corrected_room_temp
 
-# Settable setpoint, independent of the climate entity's own target_temperature.
-# 20 Aug 2026 -- added because Home Assistant's own ESPHome climate integration
-# unconditionally hides target_temperature whenever the climate entity's hvac_mode is
-# "auto" for any device that doesn't support a two-point (low/high) target range --
-# see homeassistant/components/esphome/climate.py's target_temperature property. This
-# is confirmed live on this device: the ESPHome web UI and the ESP32's own web_server
-# REST API both show a real, correct target_temperature in Auto mode (e.g. 18C), but
-# Home Assistant's climate.aircon_fujitsu_heat_pump entity reports "temperature": null
-# for that exact same value at the exact same moment, purely because of HA's own
-# Auto-mode special-casing -- it is not a decode bug in this firmware, and there is no
-# firmware-side fix that changes HA's behaviour here (two-point mode doesn't help --
-# HA nulls target_temperature_low/high for Auto too). This number entity reads/writes
-# the same underlying value via the climate entity's own make_call(), so it is visible
-# and settable in HA (and the web UI) in every mode, including Auto.
-number:
-  - platform: template
-    name: "Set Temperature"
-    web_server:
-      sorting_group_id: grp_controls
-      sorting_weight: 30
-    id: fujitsu_set_temperature
-    icon: "mdi:thermometer"
-    entity_category: diagnostic
-    min_value: 16
-    max_value: 30
-    step: 1
-    update_interval: 5s
-    lambda: |-
-      if (std::isnan(id(fujitsu_hp).target_temperature))
-        return {};
-      return id(fujitsu_hp).target_temperature;
-    set_action:
-      - lambda: |-
-          id(fujitsu_hp).make_call().set_target_temperature(x).perform();
+# 4A.14: the "Set Temperature" number entity was removed. It existed only because Home
+# Assistant hides the target temperature for hvac_mode "auto"; the firmware now reports
+# Fujitsu Auto as "heat_cool", for which HA shows and sets the target normally.
 
 # Settable fan speed, independent of the climate entity's own fan_mode selector.
 # 20 Aug 2026 -- added because the ESPHome web UI's climate row only exposes
@@ -365,6 +336,10 @@ text_sensor:
 
   - platform: version
     name: "ESPHome Version"
+    # 4A.14: just the version number -- the hash/build time wrapped badly on a phone, and
+    # Firmware Version + Uptime are enough to confirm a flash took.
+    hide_hash: true
+    hide_timestamp: true
     web_server:
       sorting_group_id: grp_diagnostic
       sorting_weight: 100

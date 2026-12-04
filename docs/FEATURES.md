@@ -59,7 +59,7 @@
 | Control | Options | Status |
 |---------|---------|--------|
 | Power | On / Off | Decoded and control both live-confirmed |
-| Mode | Auto, Cool, Heat, Dry, Fan Only | Decoded and control both live-confirmed |
+| Mode | Auto (shown in HA as Heat/Cool), Cool, Heat, Dry, Fan Only | Decoded and control both live-confirmed |
 | Target Temperature | 16°C – 30°C | Decoded and control both live-confirmed, all modes including HEAT/AUTO |
 | Fan Speed | Auto, Low, Medium, High (Quiet optional, off by default) | Decoded and live-confirmed; exposed via a dedicated select entity |
 | Economy | On / Off | Decoded and control both live-confirmed, both as a climate preset and a standalone switch |
@@ -126,9 +126,14 @@ the firmware never uses `config`, so there is no "Configuration" group.
 |---|---|
 | Controls | Fujitsu Heat Pump (climate), Fan Speed, Economy Mode, Aircon Control Enabled, Use Air Handler Sensor |
 | Sensors | Control Sensor, Room Temp, Swing Icon, Defrost Active, In Sync, Sync Mismatch, Out of Sync Since, Last Change Source, Last Change Detail |
-| Diagnostic | Firmware Version, Uptime, Uptime Seconds, Thermo Sensor Icon, Bus Alive, Bus Status, Raw Frame To Us / Other, Setpoint, Set Temperature, Restart, Safe Mode Boot, Status, Status LED Pattern, ESPHome Version, GitHub Repository, Free Heap Memory, WiFi Signal / SSID, IP / MAC Address |
+| Diagnostic | Firmware Version, Uptime, Uptime Seconds, Thermo Sensor Icon, Bus Alive, Bus Status, Raw Frame To Us / Other, Setpoint, Restart, Safe Mode Boot, Status, Status LED Pattern, ESPHome Version, GitHub Repository, Free Heap Memory, WiFi Signal / SSID, IP / MAC Address |
 
-Fw 4A.14 changes: Thermo Sensor Experiment and Thermo Sensor Write Test removed (replaced by
+Fw 4A.14 changes: **Fujitsu Auto is reported to HA as `heat_cool`, not `auto`.** HA treats
+`auto` as "the device picks its own setpoint" and hides the target temperature on the thermostat
+card; `heat_cool` ("heat or cool automatically to my setpoint") is what Fujitsu Auto actually
+does, so the card now shows and sets the target in Auto like any other mode. Automations or
+RoomMind settings that used mode `auto` must use `heat_cool`. Because of this the Set Temperature
+number entity (a workaround for the hidden target) is removed. Thermo Sensor Experiment and Thermo Sensor Write Test removed (replaced by
 the Use Air Handler Sensor button); Restart is a button instead of a switch; Free Heap Memory is
 in kB; "Uptime" is now readable text ("5h 47m") and the numeric one is "Uptime Seconds"; Sync
 Mismatch / Out of Sync Since / Last Change Detail read "None" instead of an empty string (update
@@ -140,12 +145,12 @@ Since fw 4A.14 the ESP32's own web page (`web_server` version 3) is grouped too:
 
 | Section | Entities, in order |
 |---|---|
-| Controls | Aircon Control Enabled, Fujitsu Heat Pump, Set Temperature, Fan Speed, Economy Mode, Use Air Handler Sensor |
+| Controls | Aircon Control Enabled, Fujitsu Heat Pump, Fan Speed, Economy Mode, Use Air Handler Sensor |
 | Status | Control Sensor, Room Temp, Setpoint, Defrost Active, Swing Icon, In Sync, Sync Mismatch, Out of Sync Since, Last Change Source, Last Change Detail, Bus Alive, Bus Status |
-| Diagnostic | Firmware Version, Uptime, WiFi Signal, Free Heap Memory, Status LED Pattern, Status, IP Address, WiFi SSID, MAC Address, ESPHome Version, GitHub Repository, Thermo Sensor Icon, Raw Frame To Us / Other, Uptime Seconds, Restart, Safe Mode Boot |
+| Diagnostics | Firmware Version, Uptime, WiFi Signal, Free Heap Memory, Status LED Pattern, Status, IP Address, WiFi SSID, MAC Address, ESPHome Version, GitHub Repository, Thermo Sensor Icon, Raw Frame To Us / Other, Uptime Seconds, Restart, Safe Mode Boot |
 
-Set Temperature stays even though the climate row has a target slider, because Home Assistant
-hides the climate entity's target temperature in Auto mode. The earlier reason for staying on
+The section is named "Diagnostics" because a group named "Diagnostic" clashes with the page's
+built-in Diagnostic category and is shown first whatever its weight. The earlier reason for staying on
 version 2 (v3 only showed entities that republished after the page loaded) no longer applies on
 ESPHome 2026.10.1: the board sends every entity's state when the page connects.
 

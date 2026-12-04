@@ -455,7 +455,11 @@ void FujitsuClimate::update_sync_status_(const FujiFrame &local) {
       if (!mismatch.empty()) mismatch += "; ";
       mismatch += "mode: requested=" + fuji_mode_name(this->requested_mode_) + ", actual=" + fuji_mode_name(actual_mode);
     }
-    if (actual_setpoint != this->requested_setpoint_) {
+    // 4A.14: Fan mode has no setpoint (reads 0, or a stale value), so never compare it there
+    // -- matches the attribution code's rule.
+    if (actual_mode != FujiMode::FAN && this->requested_mode_ != FujiMode::FAN &&
+        actual_setpoint != 0 && this->requested_setpoint_ != 0 &&
+        actual_setpoint != this->requested_setpoint_) {
       if (!mismatch.empty()) mismatch += "; ";
       mismatch += "setpoint: requested=" + std::to_string(static_cast<int>(this->requested_setpoint_)) +
                   ", actual=" + std::to_string(static_cast<int>(actual_setpoint));
@@ -671,7 +675,11 @@ climate::ClimateTraits FujitsuClimate::traits() {
 
   traits.set_supported_modes({
       climate::CLIMATE_MODE_OFF,
-      climate::CLIMATE_MODE_AUTO,
+      // 4A.14: Fujitsu Auto is reported as HEAT_COOL, not AUTO. In Home Assistant, AUTO means
+      // "the device picks its own setpoint" and the thermostat card hides the target
+      // temperature; HEAT_COOL means "heat or cool automatically to my setpoint", which is
+      // what Fujitsu Auto actually does.
+      climate::CLIMATE_MODE_HEAT_COOL,
       climate::CLIMATE_MODE_COOL,
       climate::CLIMATE_MODE_HEAT,
       climate::CLIMATE_MODE_DRY,
@@ -819,8 +827,8 @@ climate::ClimateMode FujitsuClimate::fuji_mode_to_climate_mode_(FujiMode mode) {
     case FujiMode::COOL: return climate::CLIMATE_MODE_COOL;
     case FujiMode::DRY: return climate::CLIMATE_MODE_DRY;
     case FujiMode::FAN: return climate::CLIMATE_MODE_FAN_ONLY;
-    case FujiMode::AUTO: return climate::CLIMATE_MODE_AUTO;
-    default: return climate::CLIMATE_MODE_AUTO;
+    case FujiMode::AUTO: return climate::CLIMATE_MODE_HEAT_COOL;  // 4A.14, see traits()
+    default: return climate::CLIMATE_MODE_HEAT_COOL;
   }
 }
 
@@ -830,7 +838,8 @@ FujiMode FujitsuClimate::climate_mode_to_fuji_mode_(climate::ClimateMode mode) {
     case climate::CLIMATE_MODE_COOL: return FujiMode::COOL;
     case climate::CLIMATE_MODE_DRY: return FujiMode::DRY;
     case climate::CLIMATE_MODE_FAN_ONLY: return FujiMode::FAN;
-    case climate::CLIMATE_MODE_AUTO: return FujiMode::AUTO;
+    case climate::CLIMATE_MODE_HEAT_COOL: return FujiMode::AUTO;  // 4A.14, see traits()
+    case climate::CLIMATE_MODE_AUTO: return FujiMode::AUTO;       // still accepted if sent
     default: return FujiMode::AUTO;
   }
 }
