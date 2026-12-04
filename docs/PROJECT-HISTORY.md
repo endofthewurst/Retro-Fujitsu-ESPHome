@@ -41,26 +41,31 @@
   wired controller reverted HA's changes ~0.8 s later; a 31 ms reply gap restores the old
   behaviour (verified on hardware). Added `quiet_fan_mode` (default off). The last
   ESPHome 2025.4.2 commit is tagged `esphome-2025.4.2`. Release candidate **4A.13-rc1**.
+- **4 Dec 2026** — Thermo Sensor control settled: HA can switch the unit to the air handler
+  sensor but not back to the room sensor (10 reply variants tried, including `writeBit`; only
+  the wired remote's button can), documented in issue #6. Confirmed the air handler's
+  temperature is not on the bus. Fujitsu Auto now reported to HA as `heat_cool` so the
+  thermostat card shows the setpoint in Auto. Control Sensor and Use Air Handler Sensor
+  entities, grouped web page (v3). First GitHub Release: **v4A.14**.
 
 The transmit path is live and has been exercised successfully for several fields (see
 Climate Controls above), but hasn't been through the same volume of testing as decode —
-treat it as working-but-young rather than as mature as decode. The wired controller's Thermo
-Sensor icon is decoded and monitored read-only (live-confirmed 28 Oct 2026; the ESP32 can clear
-it but not set it); Defrost Active exists but rests on one live cycle. See the Roadmap below.
+treat it as working-but-young rather than as mature as decode. The wired controller's Thermo Sensor setting is decoded (Control Sensor) and HA can switch the
+unit to the air handler sensor, but not back to the room sensor (see issue #6); Defrost Active exists but rests on one live cycle. See the Roadmap below.
 
 ---
 
 ## Roadmap / To do
 
-Full detail: `docs/session-5A-checkin-2026-10-03.md`, `docs/session-5B-defrost-2026-10-17.md`, `docs/session-5C-entity-layout-2026-10-28.md`.
+Full detail: `docs/session-5A-checkin-2026-10-03.md`, `docs/session-5B-defrost-2026-10-17.md`, `docs/session-5C-entity-layout-2026-10-28.md`, `docs/session-5D-2026-12-04.md`.
 
-### A. Thermo Sensor icon — monitoring confirmed, two-way control is a future task
+### A. Thermo Sensor — done as far as firmware can go (4A.14)
 - [x] **A1. Monitor.** The icon is byte 5 bit 7 (0x80) of the frame addressed to us (`84` = shown, `04` = off); exposed as `binary_sensor` "Thermo Sensor Icon" (fw 4A.9). **Live-confirmed 28 Oct 2026:** HA matches the wired display at all times.
 - [x] **A2.** Second confirmation — covered by the 28 Oct 2026 test.
 - [x] **A3.** Retire the noisy `thermo_sensor_unconfirmed` / `unknown_bit_unconfirmed` / `raw_frame_unconfirmed` diagnostics — done in 4A.10.
-- [ ] **A4.** Establish what the icon actually changes (the 21.0 vs 19.7 °C room-temperature gap is *not* explained by it).
-- [ ] **A5. Two-way control (future task).** From the ESP32 the icon can only be *cleared* (ORing 0x8 into the `updateMagic` nibble of a STATUS reply; one-shot). Six variants tried in 4A.11 never set it. Turning it on needs another field or message type, probably reachable only by emulating the wired controller, which is **not** recommended (ESP32 is never the boss). Alternative: accept off-only plus an HA-side advisory.
-- [ ] **A6.** Keep or remove the "Thermo Sensor Write Test" switch; the "Thermo Sensor Experiment" select is no longer needed.
+- [x] **A4.** Meaning confirmed (4 Dec 2026): icon shown = the unit controls to the wired remote's thermistor; icon off = the air handler's thermistor (or a remote sensor fitted in its place). HA's room temperature is always the wired remote's reading, and the air handler's temperature is not on the bus. Shown as "Control Sensor" (fw 4A.14).
+- [x] **A5. Two-way control — not possible from the secondary.** Clearing works (now the "Use Air Handler Sensor" button). Ten reply variants (4A.11, and 4A.14-exp1 with `writeBit = 1`) never set the icon; only the wired remote's own button selects the room sensor. Documented in issue #6. If ever needed, the route is physical (button pusher or relay on the wired remote), not firmware.
+- [x] **A6.** Write Test switch and Experiment select removed in 4A.14.
 
 ### B. Defrost / oil-recovery active flag — shipped, validation open
 - [x] **B1–B3.** Bit identified (byte 2 bit 3 of the frame not addressed to us) and exposed as `binary_sensor` "Defrost Active" (fw 4A.10, 3 s debounce), from one live cycle on 17 Oct 2026. A `hvac_action: defrosting` mapping is not done.
